@@ -16,7 +16,7 @@ class Box:
         self.font = ImageFont.truetype(path, px) if path else ImageFont.load_default(px)
         self.scale = 1.0 if self.exact else 0.96  # fallback calibrated to PowerPoint
         self.width = (width_emu / 9525 - 19.2) * (1 - buffer)
-        self.height = height_emu / 9525 - 9.6
+        self.height = (height_emu / 9525 - 9.6) * 0.96  # 4% spare at the bottom
         self.line = px * 1.2 * spacing  # measured in PowerPoint: ~1.08 x size
 
     def wrap(self, text):
@@ -54,11 +54,23 @@ def halves(text):
     i = min(range(3, len(w) - 2), key=badness)
     return [" ".join(w[:i]), " ".join(w[i:])]
 
+def pieces(line, box):
+    """Halve a line, and keep halving any part too big for a slide on its own."""
+    parts = halves(line)
+    if len(parts) == 1: return parts
+    return [q for p in parts for q in ([p] if box.best([p]) else pieces(p, box))]
+
+def safe(lines, box):
+    """[(lines, pt)] for one slide, split into several if it cannot fit."""
+    used = box.best(lines)
+    if used: return [(lines, used.pt)]
+    return [(s, (box.best(s) or box).pt) for s in paginate([{"lines": lines}], box)]
+
 def paginate(blocks, box):
     """Fill slides as evenly and fully as possible without crossing stanzas."""
     slides = []
     for b in blocks:
-        units = [(n, part) for n, line in enumerate(b["lines"]) for part in halves(line)]
+        units = [(n, part) for n, line in enumerate(b["lines"]) for part in pieces(line, box)]
         best = [(0, [])] + [None] * len(units)
         for end in range(1, len(units) + 1):
             for start in range(end - 1, -1, -1):
@@ -68,7 +80,7 @@ def paginate(blocks, box):
                 lines = list(joined.values())
                 used = box.best(lines)
                 if used is None and end - start > 1: break
-                if len(lines) > 3: break
+                if len(lines) > 2: break
                 used = used or box
                 cost = (1 - min(used.fill(lines), 1)) ** 2 + 0.01 * (box.pt - used.pt) / 2
                 if end < len(units) and units[end][0] == units[end - 1][0]: cost += 0.18

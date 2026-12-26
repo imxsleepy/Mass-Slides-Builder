@@ -2,7 +2,7 @@ import hashlib
 from pathlib import Path
 import streamlit as st
 from doc_parser import ALIASES, parse, repeat_chorus
-from paginator import Box, paginate, to_text, from_text
+from paginator import Box, paginate, to_text, from_text, safe
 from pptx_sections import inspect, replace
 
 st.set_page_config(page_title="Mass Slides", layout="wide")
@@ -49,6 +49,8 @@ with st.expander("Untouched static sections"):
 if boxes and not next(iter(boxes.values())).exact:
     st.warning("Arial Black not found: line measurements are approximate.")
 
+for k, x in boxes.items():
+    st.sidebar.caption(f"{k} box: {x.args[0]/914400:.1f} x {x.args[1]/914400:.1f} in")
 st.subheader("Slide preview (separate slides with ---)")
 final = {}
 for key, text in chosen.items():
@@ -57,11 +59,13 @@ for key, text in chosen.items():
                               key=stamp + key + hashlib.md5(f"{text}{max_font}{buffer}{floor}".encode()).hexdigest()[:8])
         final[key], notes = [], []
         for i, lines in enumerate(from_text(edited), 1):
-            used = boxes[key].best(lines)
-            if used is None: st.warning(f"{key}, slide {i} overflows the text box.")
-            used = used or boxes[key]
-            final[key].append((lines, used.pt))
-            notes.append(f"Slide {i}: {used.count(lines)} lines at {used.pt:g} pt")
+            parts = safe(lines, boxes[key])
+            if len(parts) > 1:
+                st.info(f"{key}, slide {i} is too long, so it will be split into {len(parts)} slides.")
+            for part, size in parts:
+                final[key].append((part, size))
+                if not boxes[key].best(part): st.error(f"{key}: '{part[0][:30]}' still overflows. Shorten it.")
+            notes.append(f"Slide {i}: " + ", ".join(f"{size:g} pt" for _, size in parts))
         st.caption(" | ".join(notes))
 
 if st.button("Generate PowerPoint", type="primary", disabled=not final):

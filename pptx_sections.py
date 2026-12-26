@@ -21,13 +21,15 @@ def _text_shape(root):
     shapes = [s for s in root.iter(qn("p:sp")) if "".join(t.text or "" for t in s.iter(qn("a:t"))).strip()]
     return shapes[0] if shapes else None
 
-def _box(part, sp):
+def _box(part, sp, slide_w, slide_h):
     """Position from the slide, else from its layout/master placeholder."""
     for shape in part.slide.shapes:
         if shape._element is sp or shape.shape_id == int(sp.find(".//" + qn("p:cNvPr")).get("id")):
             r = sp.find(".//" + qn("a:rPr"))
             size = int(r.get("sz")) / 100 if r is not None and r.get("sz") else 100
-            return shape.width, shape.height, size
+            width = min(shape.left + shape.width, slide_w) - max(shape.left, 0)
+            height = min(shape.top + shape.height, slide_h) - max(shape.top, 0)
+            return width, height, size
 
 def inspect(data):
     """-> ({section: (width, height, pt)}, [static section names])"""
@@ -35,7 +37,7 @@ def inspect(data):
     for sec in _sections(prs):
         key, parts = section_key(sec.get("name")), _slide_parts(prs, sec)
         sp = _text_shape(parts[0][1]._element) if parts else None
-        if key and sp is not None and key not in found: found[key] = _box(parts[0][1], sp)
+        if key and sp is not None and key not in found: found[key] = _box(parts[0][1], sp, prs.slide_width, prs.slide_height)
         else: static.append(sec.get("name"))
     return found, static
 
