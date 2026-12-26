@@ -21,23 +21,13 @@ def _text_shape(root):
     shapes = [s for s in root.iter(qn("p:sp")) if "".join(t.text or "" for t in s.iter(qn("a:t"))).strip()]
     return shapes[0] if shapes else None
 
-def _box(part, sp, slide_w, slide_h):
-    """Position from the slide, else from its layout/master placeholder."""
-    for shape in part.slide.shapes:
-        if shape._element is sp or shape.shape_id == int(sp.find(".//" + qn("p:cNvPr")).get("id")):
-            r = sp.find(".//" + qn("a:rPr"))
-            size = int(r.get("sz")) / 100 if r is not None and r.get("sz") else 100
-            width = min(shape.left + shape.width, slide_w) - max(shape.left, 0)
-            height = min(shape.top + shape.height, slide_h) - max(shape.top, 0)
-            return width, height, size
-
 def inspect(data):
     """-> ({section: (width, height, pt)}, [static section names])"""
     prs, found, static = Presentation(io.BytesIO(data)), {}, []
     for sec in _sections(prs):
         key, parts = section_key(sec.get("name")), _slide_parts(prs, sec)
         sp = _text_shape(parts[0][1]._element) if parts else None
-        if key and sp is not None and key not in found: found[key] = _box(parts[0][1], sp, prs.slide_width, prs.slide_height)
+        if key and sp is not None and key not in found: found[key] = (prs.slide_width, prs.slide_height, 100)
         else: static.append(sec.get("name"))
     return found, static
 
@@ -52,6 +42,7 @@ def _fill(sp, lines, pt):
     def props():
         r = copy.deepcopy(rpr) if rpr is not None else p.makeelement(qn("a:rPr"), {})
         if pt: r.set("sz", str(int(pt * 100)))
+        for e in r.findall(qn("a:effectLst")): r.remove(e)  # no text shadow
         if rpr is None:
             r.set("sz", str(int((pt or 100) * 100)))
             r.append(r.makeelement(qn("a:latin"), {"typeface": "Arial Black"}))
@@ -81,7 +72,11 @@ def _clone(prs, source, lines, number, pt):
     for e in root.iter():
         for name, value in e.attrib.items():
             if name.startswith(R) and value in mapping: e.set(name, mapping[value])
-    _fill(_text_shape(root), lines, pt)
+    sp = _text_shape(root)
+    _fill(sp, lines, pt)
+    box = next(x for x in part.slide.shapes if x._element is sp)
+    box.left, box.top = 0, 0
+    box.width, box.height = prs.slide_width, prs.slide_height
     return part
 
 def replace(data, slides_by_section):
