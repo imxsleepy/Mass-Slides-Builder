@@ -1,6 +1,7 @@
 streamlit
 python-pptx>=1.0
 python-docx
+pymupdf
 Pillow
 lxml
 pytest

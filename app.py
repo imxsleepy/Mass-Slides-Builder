@@ -19,7 +19,7 @@ elif DEFAULT_DECK.exists():
     st.caption(f"Template: {DEFAULT_DECK.name}")
 else:
     st.warning("base_mass.pptx is not in the app folder. Add it there, or upload a template above.")
-hymns = st.file_uploader("This week's hymns", type="docx")
+hymns = st.file_uploader("This week's hymns", type=["docx", "pdf"])
 if not (hymns and (deck or DEFAULT_DECK.exists())): st.stop()
 try:
     data = deck.getvalue() if deck else DEFAULT_DECK.read_bytes()
