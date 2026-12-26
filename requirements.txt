@@ -1,0 +1,6 @@
+streamlit
+python-pptx>=1.0
+python-docx
+Pillow
+lxml
+pytest
