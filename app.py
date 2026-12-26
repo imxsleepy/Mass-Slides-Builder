@@ -47,7 +47,7 @@ for key in ALIASES:
 with st.expander("Untouched static sections"):
     st.write(", ".join(static))
 if boxes and not next(iter(boxes.values())).exact:
-    st.warning("Arial Black not found: line measurements are approximate.")
+    st.warning("Arial Black font file not found, so widths are estimated. For exact fitting, copy ariblk.ttf into the app folder.")
 
 for k, x in boxes.items():
     st.sidebar.caption(f"{k} box: {x.args[0]/914400:.1f} x {x.args[1]/914400:.1f} in")

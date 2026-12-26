@@ -1,20 +1,37 @@
-import os, re
+import glob, os, re
 from PIL import ImageFont
 
-FONTS = [r"C:\Windows\Fonts\ariblk.ttf", "/Library/Fonts/Arial Black.ttf",
-         "/System/Library/Fonts/Supplemental/Arial Black.ttf",
-         "/usr/share/fonts/truetype/msttcorefonts/Arial_Black.ttf",
-         "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
+def _find_font():
+    """Arial Black from the app folder, Windows, Office's font cache or macOS."""
+    here, win = os.path.dirname(os.path.abspath(__file__)), os.environ.get("WINDIR", r"C:\Windows")
+    local = os.environ.get("LOCALAPPDATA", "")
+    paths = [os.path.join(here, "ariblk.ttf"), os.path.join(win, "Fonts", "ariblk.ttf"),
+             os.path.join(local, "Microsoft", "Windows", "Fonts", "ariblk.ttf"),
+             "/Library/Fonts/Arial Black.ttf", "/System/Library/Fonts/Supplemental/Arial Black.ttf",
+             "/usr/share/fonts/truetype/msttcorefonts/Arial_Black.ttf"]
+    if local:
+        paths += glob.glob(os.path.join(local, "Microsoft", "FontCache", "*", "CloudFonts", "Arial Black", "*.ttf"))
+    return next((p for p in paths if os.path.exists(p)), None)
+
+# Without the font file: Arial Black character widths (1/1000 em, ASCII 32-126),
+# estimated and checked against PowerPoint screenshots. Never a narrower substitute.
+WIDTHS = [338,442,505,813,675,972,846,297,443,443,507,813,368,403,368,354,675,675,675,675,675,675,675,675,675,675,388,388,813,813,813,563,970,751,739,712,805,663,663,796,812,361,361,752,618,965,812,825,711,825,747,699,662,788,751,1070,748,702,703,443,354,443,813,485,485,655,694,575,694,658,422,694,691,332,332,645,332,1011,691,666,694,694,478,577,464,691,632,896,626,632,565,691,354,691,813]
+
+class Estimate:
+    def __init__(self, px): self.px = px
+    def getlength(self, text):
+        text = text.replace("\u2019", "'").replace("\u2018", "'").replace("\u201c", '"').replace("\u201d", '"')
+        return sum(WIDTHS[ord(c) - 32] if 32 <= ord(c) < 127 else 1000 for c in text) * self.px / 1000
 
 class Box:
     def __init__(self, width_emu, height_emu, pt=100, spacing=0.9, buffer=0.045, min_pt=80):
         self.args = (width_emu, height_emu, spacing, buffer)
         self.pt, self.min_pt = pt, min(pt, min_pt)
-        path = next((p for p in FONTS if os.path.exists(p)), None)
-        self.exact = bool(path) and ("Black" in path or "ariblk" in path)
+        path = _find_font()
+        self.exact = bool(path)
         px = round(pt * 96 / 72)
-        self.font = ImageFont.truetype(path, px) if path else ImageFont.load_default(px)
-        self.scale = 1.0 if self.exact else 0.96  # fallback calibrated to PowerPoint
+        self.font = ImageFont.truetype(path, px) if path else Estimate(px)
+        self.scale = 1.0
         self.width = (width_emu / 9525 - 19.2) * (1 - buffer)
         self.height = (height_emu / 9525 - 9.6) * 0.96  # 4% spare at the bottom
         self.line = px * 1.2 * spacing  # measured in PowerPoint: ~1.08 x size
